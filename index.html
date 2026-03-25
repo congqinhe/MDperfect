@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MDperfect - Markdown 智能预览</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked@14.0.0/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-left">
+      <h1 class="logo">MD<span>perfect</span></h1>
+      <span class="tagline">智能 Markdown 预览</span>
+    </div>
+    <div class="header-right">
+      <label class="upload-btn" for="file-input">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        上传 .md 文件
+      </label>
+      <input type="file" id="file-input" accept=".md,.markdown,.txt" hidden>
+      <button class="btn-demo" id="load-demo">加载示例</button>
+      <button class="btn-icon" id="toggle-source" title="切换源码/预览">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <div class="drop-zone" id="drop-zone">
+      <div class="drop-zone-content">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.4">
+          <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+          <polyline points="10 9 9 9 8 9"/>
+        </svg>
+        <p>拖拽 Markdown 文件到此处</p>
+        <p class="hint">或点击右上角按钮上传</p>
+      </div>
+    </div>
+
+    <div class="workspace" id="workspace" style="display:none;">
+      <div class="panel source-panel" id="source-panel">
+        <div class="panel-header">
+          源码
+          <span class="edit-badge">可编辑</span>
+        </div>
+        <div class="source-body">
+          <div class="source-gutter" id="source-gutter"></div>
+          <pre class="source-content" id="source-content" contenteditable="plaintext-only" spellcheck="false"></pre>
+        </div>
+      </div>
+      <div class="resize-handle" id="resize-handle"><div class="resize-handle-line"></div></div>
+      <div class="panel preview-panel" id="preview-panel">
+        <div class="panel-header">
+          预览
+          <span class="diagram-status" id="diagram-status"></span>
+        </div>
+        <div class="preview-content" id="preview-content"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/diagram-detector.js"></script>
+  <script src="js/ascii-to-mermaid.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
