@@ -314,47 +314,122 @@
     resizeHandle.classList.remove('dragging');
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
+    if (workspace.style.display !== 'none') injectSyncAnchors();
   });
 
-  /* ===== 标题定位触点 ===== */
+  window.addEventListener('resize', () => {
+    if (workspace.style.display !== 'none') injectSyncAnchors();
+  });
 
-  function getSourceLineHeight() {
-    const style = getComputedStyle(sourceContent);
-    const lh = parseFloat(style.lineHeight);
-    if (lh && lh > 0) return lh;
-    return (parseFloat(style.fontSize) || 13) * 1.7;
-  }
+  /* ===== 标题定位触点（按源码实际排版测量，支持自动换行） ===== */
 
-  function getHeadingLines() {
-    const lines = sourceContent.textContent.split('\n');
+  /** 每个 Markdown 标题行在源码中的起始字符偏移（与预览 h1–h6 顺序对应） */
+  function getHeadingCharOffsets() {
+    const text = sourceContent.textContent;
+    const lines = text.split('\n');
     const result = [];
     let inCodeBlock = false;
+    let charOff = 0;
     for (let i = 0; i < lines.length; i++) {
-      if (/^```/.test(lines[i])) { inCodeBlock = !inCodeBlock; continue; }
-      if (!inCodeBlock && /^#{1,6}\s/.test(lines[i])) result.push(i);
+      const line = lines[i];
+      if (/^```/.test(line)) inCodeBlock = !inCodeBlock;
+      else if (!inCodeBlock && /^#{1,6}\s/.test(line)) result.push(charOff);
+      charOff += line.length;
+      if (i < lines.length - 1) charOff += 1;
     }
     return result;
+  }
+
+  function setRangeAtTextOffset(root, offset) {
+    const range = document.createRange();
+    const max = root.textContent.length;
+    const o = Math.max(0, Math.min(offset, max));
+    if (o === max) {
+      let last = null;
+      (function findLast(n) {
+        if (n.nodeType === Node.TEXT_NODE) last = n;
+        else if (n.nodeType === Node.ELEMENT_NODE) {
+          for (let c = n.lastChild; c; c = c.previousSibling) findLast(c);
+        }
+      })(root);
+      if (last) {
+        range.setStart(last, last.textContent.length);
+        range.collapse(true);
+        return range;
+      }
+      return null;
+    }
+    let remaining = o;
+    let found = false;
+    function walk(node) {
+      if (found) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const len = node.textContent.length;
+        if (remaining < len) {
+          range.setStart(node, remaining);
+          range.collapse(true);
+          found = true;
+          return;
+        }
+        if (remaining === len) {
+          range.setStart(node, len);
+          range.collapse(true);
+          found = true;
+          return;
+        }
+        remaining -= len;
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        for (let c = node.firstChild; c; c = c.nextSibling) walk(c);
+      }
+    }
+    walk(root);
+    return found ? range : null;
+  }
+
+  /** 标题行第一个字符处的纵向位置（相对可滚动内容顶端），用于 gutter 与滚动 */
+  function measureHeadingLineY(offset) {
+    const range = setRangeAtTextOffset(sourceContent, offset);
+    if (!range) return { center: 0, top: 0, lineHeight: 18 };
+
+    const sc = range.startContainer;
+    const so = range.startOffset;
+    const r = document.createRange();
+    r.setStart(sc, so);
+    if (sc.nodeType === Node.TEXT_NODE && so < sc.textContent.length) {
+      r.setEnd(sc, so + 1);
+    } else if (sc.nodeType === Node.TEXT_NODE && so > 0) {
+      r.setStart(sc, so - 1);
+      r.setEnd(sc, so);
+    } else {
+      r.collapse(true);
+    }
+
+    const rects = r.getClientRects();
+    const box = rects.length ? rects[0] : r.getBoundingClientRect();
+    const elRect = sourceContent.getBoundingClientRect();
+    const lh = box.height || parseFloat(getComputedStyle(sourceContent).lineHeight) || 18;
+    const top = box.top - elRect.top + sourceContent.scrollTop;
+    return { center: top + lh / 2, top, lineHeight: lh };
   }
 
   function injectSyncAnchors() {
     sourceGutter.innerHTML = '';
     previewContent.querySelectorAll('.sync-dot').forEach(el => el.remove());
 
-    const headingLines = getHeadingLines();
+    const headingOffsets = getHeadingCharOffsets();
     const prvHeadings = previewContent.querySelectorAll('h1,h2,h3,h4,h5,h6');
-    const count = Math.min(headingLines.length, prvHeadings.length);
+    const count = Math.min(headingOffsets.length, prvHeadings.length);
     if (count === 0) return;
 
-    const lh = getSourceLineHeight();
-    const padTop = parseFloat(getComputedStyle(sourceContent).paddingTop) || 20;
     sourceGutter.style.height = sourceContent.scrollHeight + 'px';
 
     for (let i = 0; i < count; i++) {
+      const { center } = measureHeadingLineY(headingOffsets[i]);
       const srcDot = document.createElement('span');
       srcDot.className = 'sync-dot sync-dot-src';
       srcDot.dataset.idx = i;
       srcDot.title = '定位到预览';
-      srcDot.style.top = (padTop + headingLines[i] * lh + lh * 0.5 - 9) + 'px';
+      srcDot.style.top = (center - 9) + 'px';
       sourceGutter.appendChild(srcDot);
 
       const prvDot = document.createElement('span');
@@ -391,12 +466,11 @@
     const dot = e.target.closest('.sync-dot');
     if (!dot) return;
     const idx = parseInt(dot.dataset.idx);
-    const headingLines = getHeadingLines();
-    if (idx < headingLines.length) {
-      const lh = getSourceLineHeight();
-      const padTop = parseFloat(getComputedStyle(sourceContent).paddingTop) || 20;
+    const headingOffsets = getHeadingCharOffsets();
+    if (idx < headingOffsets.length) {
+      const { top } = measureHeadingLineY(headingOffsets[idx]);
       sourceContent.scrollTo({
-        top: Math.max(0, padTop + headingLines[idx] * lh - 10),
+        top: Math.max(0, top - 12),
         behavior: 'smooth',
       });
       const srcDot = sourceGutter.querySelector(`.sync-dot-src[data-idx="${idx}"]`);
